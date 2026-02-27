@@ -29,7 +29,7 @@ A professional, feature-rich **RAG (Retrieval-Augmented Generation) Chatbot Buil
 ## 🛠️ Tech Stack
 
 - **Frontend**: [Streamlit](https://streamlit.io/)
-- **LLM**: [Google Gemini 1.5 Flash](https://aistudio.google.com/)
+- **LLM**: [Google Gemini 2.5 Flash](https://aistudio.google.com/)
 - **Embeddings**: `models/gemini-embedding-001`
 - **Vector Database**: [Pinecone](https://www.pinecone.io/)
 - **Framework**: [LangChain](https://www.langchain.com/)
