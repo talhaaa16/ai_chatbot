@@ -48,7 +48,7 @@ cd RAG
 ### 2. Create a Virtual Environment
 ```bash
 python -m venv venv
-source venv/bin/ビン/activate  # On Windows: venv\Scripts\activate
+source venv/bin/activate  # On Windows: venv\Scripts\activate
 ```
 
 ### 3. Install Dependencies
@@ -87,6 +87,3 @@ This application includes a `sanitize_user_input` layer that prevents:
 - Generation of restricted keywords (e.g., "exploit", "sql injection").
 - API key leaks through system prompt guards.
 
----
-
-Developed with ❤️ by [Talha](https://github.com/talhaaa16)
