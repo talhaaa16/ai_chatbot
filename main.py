@@ -355,8 +355,17 @@ def render_chat_interface():
             if query_key in st.session_state.semantic_cache:
                 cached = st.session_state.semantic_cache[query_key]
                 res_text, res_sources, res_tokens = cached["content"], cached["sources"], 0
-                with st.chat_message("assistant"):
-                    st.markdown(res_text)
+                with st.chat_assistant():
+                    message_placeholder = st.empty()
+                    full_response = ""
+                    
+                    for char in res_text:
+                        full_response += char
+                        message_placeholder.markdown(full_response + "▌")
+                        time.sleep(0.005)
+                        
+                    message_placeholder.markdown(full_response)
+                    
                     with st.expander("Source Snippets"):
                         for i, src in enumerate(res_sources):
                             st.markdown(f"**Source {i+1}:**\n{src}")
