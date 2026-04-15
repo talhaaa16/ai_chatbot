@@ -12,6 +12,7 @@ from langchain_google_genai import GoogleGenerativeAIEmbeddings, ChatGoogleGener
 from rank_bm25 import BM25Okapi
 from pinecone import Pinecone
 from langchain_pinecone import PineconeVectorStore
+from sentence_transformers import CrossEncoder
 
 load_dotenv()
 
@@ -28,6 +29,29 @@ API_KEY = os.getenv("GEMINI_API_KEY")
 if not API_KEY:
     st.error("GEMINI_API_KEY not found. Please check your .env file.")
     st.stop()
+
+reranker = CrossEncoder('cross-encoder/ms-marco-MiniLM-L-6-v2')
+
+def rerank(query, docs):
+    pairs = [(query, d.page_content) for d in docs]
+    sorces = reranker.predict(pairs)
+    
+    ranked = sorted(zip(docs, sorces), key=lambda x: x[1], reverse=True)
+    return [doc for doc, _ in ranked[:3]]
+
+def hybrid_fusion(query, semantic_docs, keyword_docs, alpha=0.5):
+    scores = {}
+    
+    for i, doc in enumerate(semantic_docs):
+        scores[doc.page_content] = scores.get(doc.page_content, 0) + alpha * (1/(i+1))
+    
+    for i, doc in enumerate(keyword_docs):
+        scores[doc.page_content] = scores.get(doc.page_content, 0) + (1-alpha) * (1/(i+1))
+
+    ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+    
+    doc_map = {d.page_content: d for d in semantic_docs + keyword_docs}
+    return [doc_map[k] for k, _ in ranked[:5]]
 
 class FixedGoogleEmbeddings(GoogleGenerativeAIEmbeddings):
     def embed_documents(self, texts):
@@ -315,6 +339,14 @@ def render_chat_interface():
     final_query = user_input or suggestion_to_trigger
     
     if final_query:
+        
+        rewrite_prompt = f"""
+        Rewrite this question to be more clear and searchable:
+        
+        Question: {final_query}
+        """
+        rewritten_query = llm.invoke(rewrite_prompt).content.strip()
+        
         st.chat_message("user").markdown(final_query)
         allowed, _ = sanitize_user_input(final_query)
         if allowed:
@@ -333,17 +365,17 @@ def render_chat_interface():
                     namespace = st.session_state.get("selected_namespace", "Default")
                     
                     vs = PineconeVectorStore(index_name=index_name, embedding=embeddings, namespace=namespace)
-                    semantic_docs = vs.similarity_search(final_query, k=4)
+                    semantic_docs = vs.similarity_search(rewritten_query, k=4)
                     
-                    tokenized_query = final_query.lower().split()
+                    tokenized_query = rewritten_query.lower().split()
                     keyword_docs = st.session_state.bm25_encoder.get_top_n(tokenized_query, st.session_state.pdf_chunks, n=4)
                     
-                    if alpha >= 0.8:
-                        combined_docs = semantic_docs[:4]
-                    elif alpha <= 0.2:
-                        combined_docs = keyword_docs[:4]
-                    else:
-                        combined_docs = list(semantic_docs[:2]) + list(keyword_docs[:2])
+                    combined_docs = hybrid_fusion(
+                        rewritten_query,
+                        semantic_docs,
+                        keyword_docs,
+                        alpha
+                    )
                     
                     seen = set()
                     unique_docs = []
@@ -352,7 +384,12 @@ def render_chat_interface():
                             unique_docs.append(d)
                             seen.add(d.page_content)
                     
-                    context = "\n".join([d.page_content for d in unique_docs])
+                    top_docs = rerank(rewritten_query, unique_docs)
+                    
+                    def compress_context(docs):
+                        return "\n".join([d.page_content for d in docs])
+                    
+                    context = compress_context(top_docs)
                     
                     now = datetime.now().strftime("%H:%M:%S")
                     hist = "\n".join([f"{c['role']}: {c['content']}" for c in st.session_state.chat_history[-3:]])
